@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cloudwego/eino-ext/components/model/ollama"
+	"github.com/eino-contrib/ollama/api"
 	"github.com/gin-gonic/gin"
 
 	"communication-translator/internal/agent"
@@ -31,12 +32,18 @@ func main() {
 	}
 	modelName := os.Getenv("MODEL_NAME")
 	if modelName == "" {
-		modelName = "qwen3:0.6b"
+		modelName = "qwen3:1.7b"
 	}
 	llm, err := ollama.NewChatModel(ctx, &ollama.ChatModelConfig{
 		BaseURL: ollamaURL,
 		Model:   modelName,
 		Timeout: 2 * time.Minute,
+		Options: &api.Options{
+			NumPredict: 4096, // 设置最大输出token数为4096，确保完整输出
+			Runner: api.Runner{
+				NumCtx: 8192, // 上下文窗口大小
+			},
+		},
 	})
 	if err != nil {
 		fmt.Printf("❌ 初始化翻译助手失败: %v\n", err)

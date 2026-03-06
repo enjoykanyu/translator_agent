@@ -11,10 +11,10 @@ if ! pgrep -x "ollama" > /dev/null; then
 fi
 
 # 检查模型是否存在
-echo "📦 检查 qwen3:0.6b 模型..."
-if ! ollama list | grep -q "qwen3:0.6b"; then
-    echo "⬇️  正在下载 qwen3:0.6b 模型..."
-    ollama pull qwen3:0.6b
+echo "📦 检查 qwen3:1.7b 模型..."
+if ! ollama list | grep -q "qwen3:1.7b"; then
+    echo "⬇️  正在下载 qwen3:1.7b 模型..."
+    ollama pull qwen3:1.7b
 fi
 
 # 进入后端目录并运行

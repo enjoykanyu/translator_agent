@@ -678,64 +678,95 @@
                 // 清空输出框，准备开始打字效果
                 outputBox.innerHTML = '<span class="typing-cursor"></span>';
 
+                // SSE 数据缓冲区，用于累积跨 chunk 的不完整数据
+                let sseBuffer = '';
+
                 while (true) {
                     const { done, value } = await reader.read();
                     if (done) break;
 
                     const chunk = decoder.decode(value, { stream: true });
-                    const lines = chunk.split('\n');
+                    sseBuffer += chunk;
 
+                    // 处理完整的 SSE 行（以 \n\n 结尾）
+                    const events = sseBuffer.split('\n\n');
+                    // 保留最后一个可能不完整的部分
+                    sseBuffer = events.pop() || '';
+
+                    for (const event of events) {
+                        const lines = event.split('\n');
+                        for (const line of lines) {
+                            if (line.startsWith('data:')) {
+                                const dataStr = line.slice(5).trim();
+
+                                if (dataStr === '[DONE]') continue;
+
+                                try {
+                                    const data = JSON.parse(dataStr);
+                                    console.log('Received data:', data);
+
+                                    // 处理意图识别结果（智能模式）
+                                    if (data.intent && currentMode === 'auto') {
+                                        console.log('Intent detected:', data.intent);
+                                        displayIntentInfo(data.intent);
+                                        detectedDirection = data.intent.direction;
+                                        outputBox.className = `output-box ${detectedDirection}`;
+                                    }
+
+                                    if (data.content) {
+                                        textBuffer += data.content;
+                                        fullText += data.content;
+
+                                        // 累积一定内容或达到一定时间后开始打字效果
+                                        const now = Date.now();
+                                        if (textBuffer.length >= 3 || now - lastUpdateTime > 50) {
+                                            // 将缓冲区内容添加到打字队列
+                                            const textToType = textBuffer;
+                                            textBuffer = '';
+                                            lastUpdateTime = now;
+
+                                            // 直接追加显示，实现流畅的打字效果
+                                            await appendTextWithTypingEffect(textToType, outputBox);
+                                        }
+                                    }
+
+                                    if (data.status === 'completed') {
+                                        // 处理剩余缓冲区
+                                        if (textBuffer.length > 0) {
+                                            await appendTextWithTypingEffect(textBuffer, outputBox);
+                                            textBuffer = '';
+                                        }
+                                    }
+
+                                    if (data.message) {
+                                        outputBox.className = 'output-box error';
+                                        outputBox.textContent = `错误：${data.message}`;
+                                    }
+                                } catch (e) {
+                                    // JSON 解析失败，可能是数据不完整或格式错误
+                                    console.warn('Failed to parse JSON:', dataStr, e);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 处理缓冲区中剩余的数据
+                if (sseBuffer.trim()) {
+                    const lines = sseBuffer.split('\n');
                     for (const line of lines) {
                         if (line.startsWith('data:')) {
                             const dataStr = line.slice(5).trim();
-
-                            if (dataStr === '[DONE]') continue;
-
-                            try {
-                                const data = JSON.parse(dataStr);
-                                console.log('Received data:', data);
-
-                                // 处理意图识别结果（智能模式）
-                                if (data.intent && currentMode === 'auto') {
-                                    console.log('Intent detected:', data.intent);
-                                    displayIntentInfo(data.intent);
-                                    detectedDirection = data.intent.direction;
-                                    outputBox.className = `output-box ${detectedDirection}`;
-                                }
-
-                                if (data.content) {
-                                    textBuffer += data.content;
-                                    fullText += data.content;
-
-                                    // 累积一定内容或达到一定时间后开始打字效果
-                                    const now = Date.now();
-                                    if (textBuffer.length >= 3 || now - lastUpdateTime > 50) {
-                                        // 将缓冲区内容添加到打字队列
-                                        const textToType = textBuffer;
-                                        textBuffer = '';
-                                        lastUpdateTime = now;
-
-                                        // 直接追加显示，实现流畅的打字效果
-                                        await appendTextWithTypingEffect(textToType, outputBox);
+                            if (dataStr && dataStr !== '[DONE]') {
+                                try {
+                                    const data = JSON.parse(dataStr);
+                                    if (data.content) {
+                                        textBuffer += data.content;
+                                        fullText += data.content;
                                     }
+                                } catch (e) {
+                                    console.warn('Failed to parse final JSON:', dataStr, e);
                                 }
-
-                                if (data.status === 'completed') {
-                                    // 处理剩余缓冲区
-                                    if (textBuffer.length > 0) {
-                                        await appendTextWithTypingEffect(textBuffer, outputBox);
-                                        textBuffer = '';
-                                    }
-                                }
-
-                                if (data.message) {
-                                    outputBox.className = 'output-box error';
-                                    outputBox.textContent = `错误：${data.message}`;
-                                }
-                            } catch (e) {
-                                // JSON 解析失败，可能是数据不完整或格式错误
-                                // 不直接追加 dataStr，因为它可能包含不完整的 JSON
-                                console.warn('Failed to parse JSON:', dataStr, e);
                             }
                         }
                     }
