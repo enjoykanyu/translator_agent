@@ -733,11 +733,9 @@
                                     outputBox.textContent = `错误：${data.message}`;
                                 }
                             } catch (e) {
-                                // 如果不是 JSON，直接追加
-                                if (dataStr && dataStr !== '[DONE]') {
-                                    textBuffer += dataStr;
-                                    fullText += dataStr;
-                                }
+                                // JSON 解析失败，可能是数据不完整或格式错误
+                                // 不直接追加 dataStr，因为它可能包含不完整的 JSON
+                                console.warn('Failed to parse JSON:', dataStr, e);
                             }
                         }
                     }
